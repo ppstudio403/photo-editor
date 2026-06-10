@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>사진 보정 — 공간여운</title>
+
+  <!-- PWA / 홈 화면 추가 -->
+  <meta name="theme-color" content="#1c1917" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="사진보정" />
+  <!-- Open Graph (링크 공유 시 미리보기) -->
+  <meta property="og:title" content="사진 보정 — 공간여운" />
+  <meta property="og:description" content="자동 보정 · 수동 슬라이더 · 프리셋 저장 · 무료 사진 편집 도구" />
+  <meta property="og:type" content="website" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #f5f3f0; --surface: #fff; --dark: #1c1917;
+      --accent: #b5945a; --accent-light: #d4b483; --accent-pale: #f5ead8;
+      --text: #1c1917; --text-sub: #78716c; --text-muted: #a8a29e;
+      --border: #e7e5e4; --radius: 12px; --radius-sm: 8px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html, body { height: 100%; }
+    body {
+      font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; min-height: 100%;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── HEADER ── */
+    .hdr {
+      background: var(--dark); height: 56px;
+      display: flex; align-items: center; padding: 0 20px;
+      flex-shrink: 0; border-bottom: 1px solid #292524;
+      position: sticky; top: 0; z-index: 50;
+      padding-top: env(safe-area-inset-top, 0);
+    }
+    .hdr-logo {
+      width: 32px; height: 32px; background: var(--accent);
+      border-radius: 8px; display: flex; align-items: center;
+      justify-content: center; font-size: 12px; font-weight: 800;
+      color: #fff; margin-right: 10px; flex-shrink: 0;
+    }
+    .hdr-title { font-size: 16px; font-weight: 700; color: #fff; }
+    .hdr-title span { color: var(--accent-light); }
+    .hdr-sep { flex: 1; }
+    .hdr-hint { font-size: 12px; color: #57534e; }
+
+    /* ── EDITOR (desktop: 가로 / mobile: 세로) ── */
+    .editor { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+
+    /* ── UPLOAD ZONE ── */
+    .upload-zone {
+      flex: 1; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 14px; padding: 32px 24px; cursor: pointer;
+      border: 2px dashed var(--border); border-radius: var(--radius);
+      margin: 20px; background: var(--surface);
+      transition: border-color .2s, background .2s;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--accent); background: var(--accent-pale);
+    }
+    .upload-icon { font-size: 52px; opacity: .4; }
+    .upload-title { font-size: 18px; font-weight: 700; color: var(--text-sub); text-align: center; }
+    .upload-sub { font-size: 13px; color: var(--text-muted); text-align: center; line-height: 1.7; }
+    .btn-pick {
+      padding: 12px 32px; background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius-sm); font-size: 15px;
+      font-weight: 700; cursor: pointer; font-family: inherit;
+      transition: background .15s; -webkit-tap-highlight-color: transparent;
+    }
+    .btn-pick:hover, .btn-pick:active { background: #a07d44; }
+
+    /* ── PREVIEW ── */
+    .preview-area {
+      flex: 1; min-width: 0; background: #111;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; position: relative;
+    }
+    .preview-area.hidden { display: none; }
+    .compare-wrap {
+      position: relative; max-width: 100%; max-height: 100%;
+      display: inline-block; line-height: 0; user-select: none;
+      touch-action: none;
+    }
+    .img-orig {
+      display: block; max-width: 100%;
+      max-height: calc(100dvh - 56px - 8px); object-fit: contain;
+    }
+    .img-edit {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: contain; clip-path: inset(0 50% 0 0);
+    }
+    .compare-handle {
+      position: absolute; top: 0; bottom: 0; left: 50%;
+      width: 3px; background: rgba(255,255,255,.9);
+      cursor: ew-resize; z-index: 10; transform: translateX(-50%);
+    }
+    /* 터치 친화적 핸들 버튼 */
+    .compare-btn {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 40px; height: 40px; background: #fff;
+      border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.45);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; color: #555; font-weight: 800;
+      pointer-events: none; user-select: none;
+    }
+    .lbl {
+      position: absolute; top: 10px; padding: 4px 10px;
+      border-radius: 20px; font-size: 11px; font-weight: 700;
+      color: #fff; pointer-events: none;
+    }
+    .lbl-orig { left: 10px; background: rgba(0,0,0,.5); }
+    .lbl-edit { right: 10px; background: rgba(181,148,90,.75); }
+
+    /* ── CONTROLS ── */
+    .ctrl-panel {
+      width: 288px; flex-shrink: 0; background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow-y: auto;
+    }
+    .ctrl-panel.hidden { display: none; }
+    .ctrl { padding: 15px 16px; border-bottom: 1px solid var(--border); }
+    .ctrl:last-child { border-bottom: none; }
+    .ctrl-title {
+      font-size: 10px; font-weight: 700; color: var(--text-muted);
+      letter-spacing: .8px; text-transform: uppercase; margin-bottom: 11px;
+    }
+
+    /* Toolbar */
+    .toolbar { display: flex; gap: 7px; }
+    .btn-auto {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      gap: 5px; padding: 9px 8px; background: var(--dark);
+      color: var(--accent-light); border: 1.5px solid #3a3330;
+      border-radius: var(--radius-sm); font-size: 13px; font-weight: 700;
+      cursor: pointer; font-family: inherit; white-space: nowrap;
+      transition: background .15s; -webkit-tap-highlight-color: transparent;
+    }
+    .btn-auto:hover, .btn-auto:active { background: #292524; border-color: var(--accent); }
+    .btn-sm {
+      padding: 9px 12px; background: var(--surface);
+      border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+      font-size: 13px; font-weight: 600; color: var(--text-sub);
+      cursor: pointer; font-family: inherit; transition: border-color .15s, color .15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .btn-sm:hover, .btn-sm:active { border-color: var(--accent); color: var(--accent); }
+
+    /* Sliders */
+    .sl-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .sl-row:last-child { margin-bottom: 0; }
+    .sl-head { display: flex; justify-content: space-between; align-items: center; }
+    .sl-label { font-size: 13px; font-weight: 600; color: var(--text); }
+    .sl-val { font-size: 13px; font-weight: 700; color: var(--accent); min-width: 38px; text-align: right; }
+    input[type=range] {
+      width: 100%; height: 4px; appearance: none; -webkit-appearance: none;
+      background: var(--border); border-radius: 4px; outline: none; cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--accent); cursor: pointer; border: 2px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .1s;
+    }
+    input[type=range]:active::-webkit-slider-thumb { transform: scale(1.2); }
+    input[type=range]::-moz-range-thumb {
+      width: 20px; height: 20px; border-radius: 50%;
+      background: var(--accent); cursor: pointer; border: 2px solid #fff;
+    }
+
+    /* Presets */
+    .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .preset-card {
+      padding: 9px 11px; border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm); cursor: pointer; position: relative;
+      transition: border-color .15s, background .15s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .preset-card:hover, .preset-card:active { border-color: var(--accent); background: var(--accent-pale); }
+    .preset-card.active { border-color: var(--accent); background: var(--accent-pale); }
+    .preset-name { font-size: 12px; font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preset-type { font-size: 10px; color: var(--text-muted); margin-top: 2px; }
+    .preset-del {
+      position: absolute; top: 5px; right: 5px; width: 18px; height: 18px;
+      border-radius: 50%; background: rgba(220,38,38,.1); border: none;
+      color: #dc2626; font-size: 12px; cursor: pointer; display: flex;
+      align-items: center; justify-content: center; opacity: 0;
+      transition: opacity .15s; font-family: inherit;
+    }
+    .preset-card:hover .preset-del { opacity: 1; }
+    .save-row { display: flex; gap: 7px; margin-top: 9px; }
+    .save-input {
+      flex: 1; padding: 9px 11px; border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm); font-size: 13px; color: var(--text);
+      background: var(--bg); outline: none; font-family: inherit;
+      transition: border-color .2s;
+    }
+    .save-input:focus { border-color: var(--accent); background: #fff; }
+    .save-input::placeholder { color: var(--text-muted); }
+    .btn-save {
+      padding: 9px 13px; background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius-sm); font-size: 13px;
+      font-weight: 700; cursor: pointer; font-family: inherit;
+      white-space: nowrap; transition: background .15s;
+    }
+    .btn-save:hover, .btn-save:active { background: #a07d44; }
+
+    /* Download */
+    .quality-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .quality-lbl { font-size: 12px; font-weight: 600; color: var(--text-sub); white-space: nowrap; }
+    .quality-sel {
+      flex: 1; padding: 8px 10px; border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm); font-size: 13px; color: var(--text);
+      background: var(--bg); outline: none; font-family: inherit; cursor: pointer;
+    }
+    .btn-dl {
+      width: 100%; padding: 13px; background: var(--accent); color: #fff;
+      border: none; border-radius: var(--radius-sm); font-size: 15px;
+      font-weight: 700; cursor: pointer; font-family: inherit;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      transition: background .15s; -webkit-tap-highlight-color: transparent;
+    }
+    .btn-dl:hover, .btn-dl:active { background: #a07d44; }
+    .btn-dl:disabled { opacity: .5; cursor: default; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: calc(20px + var(--safe-bottom)); left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--dark); color: #e7e5e4; padding: 11px 20px;
+      border-radius: var(--radius-sm); font-size: 13px; font-weight: 600;
+      opacity: 0; pointer-events: none; z-index: 200; white-space: nowrap;
+      transition: opacity .2s, transform .2s; border: 1px solid #3a3330;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ── MOBILE ── */
+    @media (max-width: 680px) {
+      .editor { flex-direction: column; overflow-y: auto; }
+      .preview-area {
+        min-height: 56vw; max-height: 60vw;
+        flex-shrink: 0; overflow: hidden;
+      }
+      .img-orig { max-height: 60vw; width: 100%; object-fit: contain; }
+      .ctrl-panel {
+        width: 100%; border-left: none;
+        border-top: 1px solid var(--border); overflow-y: visible;
+        padding-bottom: calc(16px + var(--safe-bottom));
+      }
+      .hdr-hint { display: none; }
+      .toolbar { flex-wrap: wrap; }
+      .btn-auto { min-width: 120px; }
+      .preset-grid { grid-template-columns: 1fr 1fr 1fr; }
+      input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; }
+    }
+
+    @media (max-width: 400px) {
+      .preset-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-logo">GY</div>
+  <div class="hdr-title">사진 <span>보정</span></div>
+  <div class="hdr-sep"></div>
+  <div class="hdr-hint">JPG · PNG · WEBP 지원</div>
+</header>
+
+<div class="editor" id="editor">
+
+  <!-- 업로드 초기 화면 -->
+  <div class="upload-zone" id="upload-zone">
+    <div class="upload-icon">🖼️</div>
+    <div class="upload-title">사진을 올려주세요</div>
+    <div class="upload-sub">드래그 앤 드롭하거나<br />아래 버튼으로 파일을 선택하세요</div>
+    <button class="btn-pick" id="btn-pick">사진 선택하기</button>
+  </div>
+
+  <!-- 사진 미리보기 (비교 슬라이더) -->
+  <div class="preview-area hidden" id="preview-area">
+    <div class="compare-wrap" id="compare-wrap">
+      <img class="img-orig" id="img-orig" alt="원본" />
+      <img class="img-edit" id="img-edit" alt="보정" />
+      <div class="compare-handle" id="compare-handle">
+        <div class="compare-btn">◁▷</div>
+      </div>
+      <div class="lbl lbl-orig">원본</div>
+      <div class="lbl lbl-edit">보정</div>
+    </div>
+  </div>
+
+  <!-- 컨트롤 패널 -->
+  <div class="ctrl-panel hidden" id="ctrl-panel">
+
+    <div class="ctrl">
+      <div class="ctrl-title">도구</div>
+      <div class="toolbar">
+        <button class="btn-auto" id="btn-auto">✨ 자동 보정</button>
+        <button class="btn-sm" id="btn-reset">초기화</button>
+        <button class="btn-sm" id="btn-new">새 사진</button>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-title">조정</div>
+      <div class="sl-row">
+        <div class="sl-head"><span class="sl-label">밝기</span><span class="sl-val" id="v-brightness">0</span></div>
+        <input type="range" id="sl-brightness" min="-100" max="100" value="0" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head"><span class="sl-label">대비</span><span class="sl-val" id="v-contrast">0</span></div>
+        <input type="range" id="sl-contrast" min="-100" max="100" value="0" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head"><span class="sl-label">채도</span><span class="sl-val" id="v-saturation">0</span></div>
+        <input type="range" id="sl-saturation" min="-100" max="100" value="0" />
+      </div>
+      <div class="sl-row">
+        <div class="sl-head"><span class="sl-label">색온도</span><span class="sl-val" id="v-warmth">0</span></div>
+        <input type="range" id="sl-warmth" min="-100" max="100" value="0" />
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-title">프리셋</div>
+      <div class="preset-grid" id="preset-grid"></div>
+      <div class="save-row">
+        <input class="save-input" id="preset-name" type="text"
+          placeholder="이름 입력 후 저장" maxlength="20" />
+        <button class="btn-save" id="btn-save-preset">저장</button>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-title">내보내기</div>
+      <div class="quality-row">
+        <span class="quality-lbl">품질</span>
+        <select class="quality-sel" id="quality">
+          <option value="0.98">최고 (원본 수준)</option>
+          <option value="0.92" selected>높음 (권장)</option>
+          <option value="0.80">중간</option>
+          <option value="0.65">낮음 (파일 작게)</option>
+        </select>
+      </div>
+      <button class="btn-dl" id="btn-dl" disabled>⬇ 보정 사진 다운로드</button>
+    </div>
+
+  </div>
+</div>
+
+<input type="file" id="file-input" accept="image/*" hidden />
+<div class="toast" id="toast"></div>
+
+<script>
+/* ── 기본 프리셋 ── */
+const BUILTIN = [
+  { id:'bp-warm',  name:'따뜻한 인테리어', builtin:true, s:{ brightness:5,  contrast:10, saturation:15,  warmth:40  } },
+  { id:'bp-clean', name:'모던 클린',       builtin:true, s:{ brightness:10, contrast:5,  saturation:-10, warmth:-15 } },
+  { id:'bp-mood',  name:'무드 다크',       builtin:true, s:{ brightness:-8, contrast:25, saturation:-15, warmth:8   } },
+];
+
+const KEY = 'gy_photo_presets';
+const loadP = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+const saveP = l => localStorage.setItem(KEY, JSON.stringify(l));
+
+let src = null;
+let S   = { brightness:0, contrast:0, saturation:0, warmth:0 };
+let aid = null;
+
+/* ── 필터 계산 ── */
+function fstr(s) {
+  const br = Math.max(0, 1 + s.brightness / 100).toFixed(3);
+  const co = Math.max(0, 1 + s.contrast   / 100).toFixed(3);
+  const sa = Math.max(0, 1 + s.saturation / 100).toFixed(3);
+  const w  = s.warmth / 100;
+  const sp = (w > 0 ? w * 0.28 : 0).toFixed(3);
+  const hu = (w > 0 ? w * -12 : w * 8).toFixed(1);
+  return `brightness(${br}) contrast(${co}) saturate(${sa}) sepia(${sp}) hue-rotate(${hu}deg)`;
+}
+function apply() {
+  document.getElementById('img-edit').style.filter = fstr(S);
+  ['brightness','contrast','saturation','warmth'].forEach(k => {
+    document.getElementById('sl-' + k).value = S[k];
+    document.getElementById('v-' + k).textContent = (S[k] > 0 ? '+' : '') + S[k];
+  });
+}
+
+/* ── 슬라이더 이벤트 ── */
+['brightness','contrast','saturation','warmth'].forEach(k => {
+  document.getElementById('sl-' + k).addEventListener('input', function () {
+    S[k] = parseInt(this.value);
+    aid = null;
+    document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
+    apply();
+  });
+});
+
+/* ── 자동 보정 ── */
+document.getElementById('btn-auto').addEventListener('click', () => {
+  if (!src) return;
+  const img = new Image();
+  img.onload = () => {
+    const W = 180, H = 180, n = W * H;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    let ls = 0, ss = 0; const la = [];
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i+1], b = d[i+2];
+      const l = 0.299*r + 0.587*g + 0.114*b;
+      ls += l; la.push(l);
+      const mx = Math.max(r,g,b)/255, mn = Math.min(r,g,b)/255;
+      ss += mx ? (mx - mn) / mx : 0;
+    }
+    la.sort((a,b) => a-b);
+    const avg = ls / n, range = la[Math.floor(n*.95)] - la[Math.floor(n*.05)];
+    S = {
+      brightness: Math.max(-50, Math.min(50, Math.round((128 - avg) / 128 * 45))),
+      contrast:   range < 200 ? Math.min(35, Math.round((200 - range) / 200 * 30)) : 0,
+      saturation: (ss/n) < 0.35 ? Math.min(22, Math.round((0.35 - ss/n) / 0.35 * 18)) : 0,
+      warmth: 0,
+    };
+    aid = null;
+    document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
+    apply(); toast('자동 보정 완료');
+  };
+  img.src = src;
+});
+
+/* ── 프리셋 렌더 ── */
+function renderPresets() {
+  const grid = document.getElementById('preset-grid');
+  const all  = [...BUILTIN, ...loadP()];
+  grid.innerHTML = all.map(p => `
+    <div class="preset-card ${aid===p.id?'active':''}" data-id="${p.id}">
+      <div class="preset-name">${p.name}</div>
+      <div class="preset-type">${p.builtin ? '기본' : '커스텀'}</div>
+      ${!p.builtin ? `<button class="preset-del" data-id="${p.id}">×</button>` : ''}
+    </div>`).join('');
+  grid.querySelectorAll('.preset-card').forEach(c => {
+    c.addEventListener('click', e => {
+      if (e.target.classList.contains('preset-del')) return;
+      const p = all.find(x => x.id === c.dataset.id); if (!p) return;
+      S = { ...p.s }; aid = p.id; apply();
+      grid.querySelectorAll('.preset-card').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+    });
+  });
+  grid.querySelectorAll('.preset-del').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!confirm('이 프리셋을 삭제할까요?')) return;
+      saveP(loadP().filter(p => p.id !== btn.dataset.id));
+      if (aid === btn.dataset.id) aid = null;
+      renderPresets(); toast('삭제되었습니다.');
+    });
+  });
+}
+
+document.getElementById('btn-save-preset').addEventListener('click', () => {
+  const name = document.getElementById('preset-name').value.trim();
+  if (!name) { alert('프리셋 이름을 입력해주세요.'); return; }
+  const list = loadP();
+  list.push({ id:'u' + Date.now(), name, builtin:false, s:{ ...S } });
+  saveP(list); document.getElementById('preset-name').value = '';
+  renderPresets(); toast(`"${name}" 저장 완료`);
+});
+
+/* ── 비교 슬라이더 ── */
+function initCompare() {
+  const wrap = document.getElementById('compare-wrap');
+  const handle = document.getElementById('compare-handle');
+  const editImg = document.getElementById('img-edit');
+  let dragging = false;
+
+  const setPos = cx => {
+    const r = wrap.getBoundingClientRect();
+    const x = Math.max(0.02, Math.min(0.98, (cx - r.left) / r.width));
+    editImg.style.clipPath = `inset(0 ${((1-x)*100).toFixed(1)}% 0 0)`;
+    handle.style.left = (x * 100).toFixed(1) + '%';
+  };
+
+  handle.addEventListener('mousedown',  e => { dragging = true; e.preventDefault(); });
+  handle.addEventListener('touchstart', () => { dragging = true; }, { passive: true });
+  document.addEventListener('mouseup',  () => dragging = false);
+  document.addEventListener('touchend', () => dragging = false);
+  document.addEventListener('mousemove', e => { if (dragging) setPos(e.clientX); });
+  document.addEventListener('touchmove', e => {
+    if (dragging) setPos(e.touches[0].clientX);
+  }, { passive: true });
+
+  setTimeout(() => {
+    const r = wrap.getBoundingClientRect();
+    setPos(r.left + r.width * 0.5);
+  }, 60);
+}
+
+/* ── 이미지 로드 ── */
+function loadImage(file) {
+  if (!file?.type.startsWith('image/')) { alert('이미지 파일만 선택해주세요.'); return; }
+  const reader = new FileReader();
+  reader.onload = e => {
+    src = e.target.result;
+    const orig = document.getElementById('img-orig');
+    const edit = document.getElementById('img-edit');
+    orig.src = src; edit.src = src;
+    orig.onload = () => {
+      document.getElementById('upload-zone').style.display  = 'none';
+      document.getElementById('preview-area').classList.remove('hidden');
+      document.getElementById('ctrl-panel').classList.remove('hidden');
+      document.getElementById('btn-dl').disabled = false;
+      S = { brightness:0, contrast:0, saturation:0, warmth:0 }; aid = null;
+      apply(); renderPresets(); initCompare();
+    };
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ── 업로드 이벤트 ── */
+const fi = document.getElementById('file-input');
+const uz = document.getElementById('upload-zone');
+uz.addEventListener('click', () => fi.click());
+document.getElementById('btn-pick').addEventListener('click', e => { e.stopPropagation(); fi.click(); });
+document.getElementById('btn-new').addEventListener('click', () => fi.click());
+fi.addEventListener('change', function () { if (this.files[0]) loadImage(this.files[0]); this.value = ''; });
+uz.addEventListener('dragover',  e => { e.preventDefault(); uz.classList.add('drag-over'); });
+uz.addEventListener('dragleave', () => uz.classList.remove('drag-over'));
+uz.addEventListener('drop', e => {
+  e.preventDefault(); uz.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+});
+
+/* ── 초기화 / 리셋 ── */
+document.getElementById('btn-reset').addEventListener('click', () => {
+  S = { brightness:0, contrast:0, saturation:0, warmth:0 }; aid = null;
+  document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
+  apply(); toast('초기화되었습니다.');
+});
+
+/* ── 다운로드 ── */
+document.getElementById('btn-dl').addEventListener('click', function () {
+  if (!src) return;
+  this.textContent = '처리 중...'; this.disabled = true;
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas');
+    cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const ctx = cv.getContext('2d');
+    ctx.filter = fstr(S); ctx.drawImage(img, 0, 0);
+    const q = parseFloat(document.getElementById('quality').value);
+    cv.toBlob(blob => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'edited.jpg'; a.click();
+      URL.revokeObjectURL(url);
+      this.textContent = '⬇ 보정 사진 다운로드'; this.disabled = false;
+      toast('다운로드 완료!');
+    }, 'image/jpeg', q);
+  };
+  img.src = src;
+});
+
+/* ── 토스트 ── */
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+renderPresets();
+</script>
+</body>
+</html>
